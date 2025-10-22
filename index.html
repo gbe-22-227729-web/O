@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>오랑우탄 정글 클리커</title>
+    <style>
+        /* CSS: 디자인 및 애니메이션 */
+        body {
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            background-color: #a5d6a7; /* 밝은 녹색 (정글 분위기) */
+            padding: 20px;
+            color: #333;
+        }
+        #game-container {
+            max-width: 500px;
+            margin: 0 auto;
+            background-color: #fffde7; /* 밝은 크림색 (나무 오두막 느낌) */
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            border: 3px solid #6d4c41; /* 나무 줄기 갈색 테두리 */
+        }
+        #score-display {
+            font-size: 2.5em;
+            margin-bottom: 15px;
+            color: #ffb300; /* 바나나 노란색 */
+            font-weight: bold;
+        }
+        .current-pet-name {
+            font-size: 1.5em;
+            color: #d84315; /* 오랑우탄 털색 */
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        #orangutan-image {
+            width: 250px;
+            height: 250px;
+            object-fit: cover;
+            cursor: pointer;
+            margin-bottom: 20px;
+            transition: transform 0.1s ease-out;
+            border: 5px solid #ffccbc;
+            border-radius: 50%; /* 원형 이미지 */
+            background-color: white;
+        }
+        #orangutan-image:active {
+            transform: scale(0.95); /* 클릭 시 살짝 줄어듦 */
+        }
+        
+        /* 버프 알림 배너 스타일 */
+        #buff-banner {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translate(-50%, -100%); /* 초기에는 화면 위에 숨김 */
+            background-color: #43a047; /* 진한 녹색 */
+            color: white;
+            padding: 15px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            font-size: 1.2em;
+            font-weight: bold;
+            z-index: 1000;
+            transition: transform 0.5s ease-out;
+        }
+        #buff-banner.show {
+            transform: translate(-50%, 0); /* 화면 중앙으로 내려옴 */
+        }
+        .info-text {
+            font-size: 0.9em;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>🌳 오랑우탄 정글 클리커 🍌</h1>
+        <div id="score-display">바나나: <span id="score-count">0</span></div>
+
+        <div class="current-pet-name">오랑우탄 '킹콩'</div>
+        
+        <img id="orangutan-image" src="https://images.unsplash.com/photo-1549448833-2ed5615d86f7?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&ixlib=rb-4.0.3&q=80&w=400" alt="클릭 가능한 오랑우탄 이미지">
+        
+        <div class="info-text">버프까지 남은 클릭: <span id="clicks-to-buff">1~100</span> | 현재 클릭 파워: <span id="cp-power-display">1</span></div>
+    </div>
+    
+    <div id="buff-banner"></div>
+
+    <script>
+        // --- 1. 변수 설정 ---
+        let score = 0;              // 현재 점수 (바나나)
+        let clickPower = 1;         // 기본 클릭 한 번당 얻는 점수
+        let clicksSinceLastBuff = 0;// 마지막 버프 후 클릭 횟수
+        // 1번에서 100번 사이의 랜덤 숫자로 다음 버프 목표 설정
+        let nextBuffTarget = Math.floor(Math.random() * 100) + 1; 
+
+        // 버프 상태 변수
+        let clickBuffMultiplier = 1; // 클릭 버프 배율 (1, 2, 또는 10)
+        let autoClickInterval;
+
+        // DOM 요소들
+        const scoreCountDisplay = document.getElementById('score-count');
+        const clicksToBuffDisplay = document.getElementById('clicks-to-buff');
+        const cpPowerDisplay = document.getElementById('cp-power-display');
+        const orangutanImage = document.getElementById('orangutan-image');
+        const buffBanner = document.getElementById('buff-banner');
+
+
+        // --- 2. 함수 정의 ---
+
+        // A. 화면 업데이트
+        function updateDisplay() {
+            scoreCountDisplay.textContent = Math.floor(score).toLocaleString();
+            clicksToBuffDisplay.textContent = Math.max(0, nextBuffTarget - clicksSinceLastBuff);
+            cpPowerDisplay.textContent = clickPower * clickBuffMultiplier;
+        }
+
+        // B. 버프 알림 배너 표시/숨김
+        function showBuffBanner(message) {
+            buffBanner.textContent = message;
+            buffBanner.classList.add('show');
+            setTimeout(() => {
+                buffBanner.classList.remove('show');
+            }, 3000); // 3초 후 사라짐
+        }
+
+        // C. 랜덤 버프 발동 로직
+        function activateRandomBuff() {
+            // 버프 종류: 2배 또는 10배
+            const buffs = [
+                { name: "더블 터치", effect: "다음 50회 클릭 시 획득량 2배!", multiplier: 2, duration: 50 },
+                { name: "정글 폭주", effect: "다음 50회 클릭 시 획득량 10배!", multiplier: 10, duration: 50 }
+            ];
+            
+            const randomBuff = buffs[Math.floor(Math.random() * buffs.length)];
+            
+            // 버프 배너 표시
+            showBuffBanner(`🐒 ${randomBuff.name} 발동! ${randomBuff.effect}`);
+            
+            // 버프 적용
+            clickBuffMultiplier = randomBuff.multiplier;
+            let buffClicks = 0;
+
+            // 버프 카운트다운 및 해제
+            const originalClickFunction = orangutanImage.onclick; // 원래 함수 저장
+            orangutanImage.onclick = function() {
+                clickScore(); // 클릭 점수 획득
+                buffClicks++;
+                
+                if (buffClicks >= randomBuff.duration) {
+                    clickBuffMultiplier = 1; // 배율 초기화
+                    orangutanImage.onclick = clickScore; // 원래 함수로 복귀
+                    showBuffBanner("버프 종료! 다시 일반 클릭입니다.");
+                    updateDisplay();
+                }
+            };
+            
+            updateDisplay();
+        }
+        
+        // D. 오랑우탄 이미지 클릭 함수
+        function clickScore() {
+            // 현재 배율을 적용하여 점수 획득
+            score += clickPower * clickBuffMultiplier;
+            
+            // 버프 체크는 일반 클릭 상태에서만 진행
+            if (clickBuffMultiplier === 1) { 
+                clicksSinceLastBuff++;
+            }
+
+            // 버프 발동 체크
+            if (clicksSinceLastBuff >= nextBuffTarget) {
+                activateRandomBuff();
+                clicksSinceLastBuff = 0; // 카운터 초기화
+                // 새로운 랜덤 목표 설정 (1~100)
+                nextBuffTarget = Math.floor(Math.random() * 100) + 1; 
+            }
+            
+            updateDisplay();
+        }
+
+        // --- 3. 초기 설정 및 이벤트 리스너 ---
+        
+        // 초기 화면 업데이트
+        updateDisplay();
+        
+        // 이미지 클릭 이벤트 리스너 연결
+        orangutanImage.addEventListener('click', clickScore);
+
+    </script>
+</body>
+</html>
